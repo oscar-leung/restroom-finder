@@ -32,7 +32,9 @@
       content="Open the app, tap GO, get to the nearest public bathroom. No accounts, no menus."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://oscar-leung.github.io/restroom-finder/" />
     <meta property="og:image" content="/og-image.svg" />
+    <link rel="canonical" href="https://oscar-leung.github.io/restroom-finder/" />
     <meta name="twitter:card" content="summary_large_image" />
 
     <script type="application/ld+json">{
@@ -53,6 +55,39 @@
   </head>
   <body>
     <div id="root"></div>
+
+    <!--
+      Static site footer. Lives OUTSIDE #root on purpose: React never touches it,
+      so these links are present in the served HTML. Without it the guides hub and
+      the legal pages have no inbound link from anywhere and are crawl-orphaned.
+    -->
+    <footer class="site-footer">
+      <nav class="site-footer-nav" aria-label="Restroom guides">
+        <h2 class="site-footer-title">Restroom guides</h2>
+        <ul>
+          <li><a href="guides/index.html">All 20 guides</a></li>
+          <li><a href="guides/restroom-access-laws.html">Restroom access laws</a></li>
+          <li><a href="guides/road-trip-bathroom-guide.html">Road trips</a></li>
+          <li><a href="guides/airport-bathroom-guide.html">Airports</a></li>
+          <li><a href="guides/bathrooms-with-kids.html">Out with kids</a></li>
+          <li><a href="guides/traveling-with-ibd.html">Traveling with IBD</a></li>
+          <li><a href="guides/public-restrooms-new-york.html">New York</a></li>
+          <li><a href="guides/public-restrooms-chicago.html">Chicago</a></li>
+          <li><a href="guides/public-restrooms-san-francisco.html">San Francisco</a></li>
+        </ul>
+      </nav>
+
+      <nav class="site-footer-nav" aria-label="About this site">
+        <h2 class="site-footer-title">About</h2>
+        <ul>
+          <li><a href="about.html">About Gotta Go</a></li>
+          <li><a href="contact.html">Contact</a></li>
+          <li><a href="privacy.html">Privacy policy</a></li>
+          <li><a href="terms.html">Terms of use</a></li>
+        </ul>
+      </nav>
+    </footer>
+
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

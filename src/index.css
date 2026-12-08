@@ -3461,3 +3461,52 @@ body {
   letter-spacing: 0.5px;
   flex-shrink: 0;
 }
+
+/* ===== Static site footer (outside #root, see index.html) ===== */
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px 48px;
+  padding: 28px 20px calc(28px + var(--safe-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+@media (min-width: 640px) {
+  .site-footer {
+    justify-content: center;
+  }
+}
+
+.site-footer-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+}
+
+.site-footer-nav ul {
+  list-style: none;
+  display: grid;
+  gap: 7px;
+}
+
+.site-footer-nav a {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.site-footer-nav a:hover,
+.site-footer-nav a:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+[data-theme="midnight"] .site-footer {
+  background: var(--bg);
+  border-top-color: var(--border);
+}
