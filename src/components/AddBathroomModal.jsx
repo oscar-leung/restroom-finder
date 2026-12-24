@@ -23,7 +23,7 @@ export default function AddBathroomModal({ position, onClose, onAdded }) {
   const [accessible, setAccessible] = useState(false);
   const [unisex, setUnisex] = useState(false);
   const [comment, setComment] = useState("");
-  const [shareUpstream, setShareUpstream] = useState(true); // default ON — community good
+  const [shareUpstream, setShareUpstream] = useState(false); // opt-in, as public/privacy.html promises
   const [submitted, setSubmitted] = useState(null);
   const [upstreamStatus, setUpstreamStatus] = useState(null); // "pending" | "ok" | "error"
 

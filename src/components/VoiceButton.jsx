@@ -59,18 +59,17 @@ export default function VoiceButton({
   }, [supported]);
 
   const handleCommand = (text) => {
-    trackEvent("voice_command", { transcript: text });
-    if (/(find|where|nearest|closest|nearby).*?(bathroom|restroom|toilet|loo)/.test(text)) {
-      onGo?.();
-    } else if (/(next|another|skip)/.test(text)) {
-      onNext?.();
-    } else if (/(show|open).*map/.test(text)) {
-      onOpenMap?.();
-    } else if (/add.*(bathroom|restroom|toilet)/.test(text)) {
-      onAddBathroom?.();
-    } else if (/(random|surprise|something new)/.test(text)) {
-      onRoulette?.();
-    }
+    const commands = [
+      ["go", /(find|where|nearest|closest|nearby).*?(bathroom|restroom|toilet|loo)/, onGo],
+      ["next", /(next|another|skip)/, onNext],
+      ["map", /(show|open).*map/, onOpenMap],
+      ["add", /add.*(bathroom|restroom|toilet)/, onAddBathroom],
+      ["roulette", /(random|surprise|something new)/, onRoulette],
+    ];
+    const match = commands.find(([, pattern]) => pattern.test(text));
+    // Report which command ran, never the transcript
+    trackEvent("voice_command", { command: match?.[0] ?? "unrecognized" });
+    match?.[2]?.();
   };
 
   // The recognizer is created once; always run the latest handlers so "find a

@@ -71,7 +71,8 @@ export default function SearchBar({ onPick, onClear }) {
     cancelSearch();
     setQuery(r.displayName.split(",").slice(0, 2).join(","));
     setOpen(false);
-    trackEvent("place_searched", { query, resultType: r.type });
+    // Never send the text itself: it is often a home or work address
+    trackEvent("place_searched", { resultType: r.type });
     onPick({ lat: r.lat, lng: r.lng, displayName: r.displayName });
   };
 
