@@ -4,6 +4,7 @@ import { fetchGooglePlaces } from "./dataSources/googlePlaces";
 import { fetchCommonPlaces } from "./dataSources/commonPlaces";
 import { fetchWikidata } from "./dataSources/wikidata";
 import { fetchWheelmap } from "./dataSources/wheelmap";
+import { nearestTo } from "../utils/distance";
 
 /**
  * Restroom data layer — aggregates 4+ sources and dedupes:
@@ -26,6 +27,14 @@ const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 
 // How far around the user (meters) to search OSM for toilets
 const OSM_RADIUS_M = 2000;
+
+// Overpass returns elements in id order, NOT by distance, so a small server-side
+// limit silently drops the closest ones. Ask for plenty, keep the nearest here.
+const OSM_FETCH_LIMIT = 1000;
+const OSM_KEEP = 200;
+
+// A source that never answers must not hold every other source hostage.
+const SOURCE_TIMEOUT_MS = 12000;
 
 /* ------------------------- Refuge Restrooms ------------------------- */
 
@@ -67,7 +76,7 @@ function overpassQuery(lat, lng, radius) {
       way["amenity"="toilets"](around:${radius},${lat},${lng});
       relation["amenity"="toilets"](around:${radius},${lat},${lng});
     );
-    out center tags 40;
+    out center ${OSM_FETCH_LIMIT};
   `.trim();
 }
 
@@ -81,7 +90,7 @@ async function fetchFromOSM(lat, lng) {
   if (!res.ok) throw new Error(`OSM: ${res.status}`);
   const { elements = [] } = await res.json();
 
-  return elements
+  const parsed = elements
     .map((el) => {
       const coords =
         el.type === "node"
@@ -151,6 +160,7 @@ async function fetchFromOSM(lat, lng) {
       };
     })
     .filter(Boolean);
+  return nearestTo(lat, lng, parsed, OSM_KEEP);
 }
 
 /**
@@ -194,6 +204,16 @@ const SOURCE_PRIORITY = {
   inferred: 1,
 };
 
+/** Fill fields `winner` lacks from `other` without overriding what it knows. */
+function foldIn(winner, other) {
+  const merged = { ...winner };
+  if (merged.fee == null && other.fee != null) merged.fee = other.fee;
+  if (!merged.opening_hours && other.opening_hours) merged.opening_hours = other.opening_hours;
+  if (merged.accessible !== true && other.accessible) merged.accessible = true;
+  if (merged.unisex !== true && other.unisex) merged.unisex = true;
+  return merged;
+}
+
 function dedupe(list) {
   const seen = new Map();
   for (const r of list) {
@@ -201,16 +221,10 @@ function dedupe(list) {
     const existing = seen.get(key);
     const incomingPri = SOURCE_PRIORITY[r.source] ?? 1;
     const existingPri = SOURCE_PRIORITY[existing?.source] ?? 0;
-    if (!existing || incomingPri > existingPri) {
+    if (!existing) {
       seen.set(key, r);
     } else {
-      // If this entry has structured fields the existing one lacks, fold them in
-      const merged = { ...existing };
-      if (existing.fee == null && r.fee != null) merged.fee = r.fee;
-      if (!existing.opening_hours && r.opening_hours) merged.opening_hours = r.opening_hours;
-      if (existing.accessible !== true && r.accessible) merged.accessible = true;
-      if (existing.unisex !== true && r.unisex) merged.unisex = true;
-      seen.set(key, merged);
+      seen.set(key, incomingPri > existingPri ? foldIn(r, existing) : foldIn(existing, r));
     }
   }
   return Array.from(seen.values());
@@ -247,11 +261,22 @@ function cacheSet(lat, lng, data) {
   writeCache(all);
 }
 
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Timed out")), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Public API — fetch from every available source in parallel, merge,
- * dedupe. Falls back to localStorage cache if everything fails (offline).
+ * dedupe. Falls back to localStorage cache if a source failed and nothing
+ * came back (offline).
  *
- * Returns: { results, fromCache: boolean, cachedAt: ISO | null }
+ * Resolves to an array of restrooms. An empty array means the sources
+ * answered and there is nothing nearby; it throws when they did not answer
+ * and nothing is cached.
  */
 export async function fetchNearbyRestrooms(lat, lng) {
   const results = await Promise.allSettled([
@@ -263,7 +288,8 @@ export async function fetchNearbyRestrooms(lat, lng) {
     fetchCommonPlaces(lat, lng), // McDonald's / Starbucks / gas / big-box
     fetchWikidata(lat, lng),     // landmark / notable public toilets
     fetchWheelmap(lat, lng),     // accessibility-focused (EU-heavy)
-  ]);
+  ].map((p) => withTimeout(p, SOURCE_TIMEOUT_MS)));
+  const firstError = results.find((r) => r.status === "rejected");
 
   const combined = [];
   for (const r of results) {
@@ -284,16 +310,19 @@ export async function fetchNearbyRestrooms(lat, lng) {
 
   if (combined.length > 0) {
     const merged = dedupe(combined);
-    cacheSet(lat, lng, merged);
+    // Don't let a partial result (some source down) replace a fuller cached copy
+    if (!firstError || !cacheGet(lat, lng)) cacheSet(lat, lng, merged);
     return merged;
   }
 
-  // Everything failed — try the cache (offline mode)
+  // Every source answered: there really is nothing here
+  if (!firstError) return [];
+
+  // Something failed and we have nothing — try the cache (offline mode)
   const cached = cacheGet(lat, lng);
   if (cached?.data?.length) {
     return cached.data;
   }
 
-  const firstError = results.find((r) => r.status === "rejected");
-  throw new Error(firstError?.reason?.message || "No data sources responded");
+  throw new Error(firstError.reason?.message || "No data sources responded");
 }

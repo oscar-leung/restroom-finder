@@ -15,12 +15,20 @@
 
 let _ohModule = null;
 let _ohPromise = null;
+const _readyListeners = new Set();
+
+/** Call `fn` once the hours library is usable. Returns an unsubscribe. */
+export function onHoursReady(fn) {
+  _readyListeners.add(fn);
+  return () => _readyListeners.delete(fn);
+}
 
 function loadOH() {
   if (_ohPromise) return _ohPromise;
   _ohPromise = import("opening_hours")
     .then((mod) => {
       _ohModule = mod.default || mod;
+      _readyListeners.forEach((fn) => fn());
     })
     .catch(() => {
       _ohPromise = null;
@@ -59,6 +67,8 @@ export function isOpenNow(openingHours, now = new Date()) {
 
   try {
     const oh = new _ohModule(openingHours, null, { tag_key: "opening_hours" });
+    // "by appointment", "unknown" etc. — the UI must not call these closed
+    if (oh.getUnknown(now)) return { isOpen: false, knownStatus: false };
     return { isOpen: oh.getState(now), knownStatus: true };
   } catch {
     return { isOpen: false, knownStatus: false };

@@ -1,3 +1,5 @@
+import { nearestTo } from "../../utils/distance";
+
 /**
  * NYC Open Data — Public Restrooms.
  *
@@ -24,18 +26,21 @@ function isInNYC(lat, lng) {
 }
 
 const ENDPOINT = "https://data.cityofnewyork.us/resource/i7jb-7jku.json";
+const KEEP = 200;
 
 export async function fetchNYC(lat, lng) {
   if (!isInNYC(lat, lng)) return [];
 
-  // Socrata API: $where supports within_circle(location_field, lat, lng, meters)
-  const url = `${ENDPOINT}?$limit=200`;
+  // Rows come back in no useful order, so fetch the whole (~1,000 row) dataset
+  // and keep the nearest. A plain $limit=200 dropped ~80% of the city at random.
+  const url = `${ENDPOINT}?$limit=5000`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`NYC: ${res.status}`);
   const rows = await res.json();
 
-  return rows
+  const parsed = rows
     .map((row, idx) => {
+      if (/not operational|closed/i.test(row.status || "")) return null;
       // Coordinates can be in different fields depending on the snapshot
       const latitude = Number(row.latitude || row.lat);
       const longitude = Number(row.longitude || row.lon || row.lng);
@@ -57,8 +62,8 @@ export async function fetchNYC(lat, lng) {
         latitude,
         longitude,
         accessible:
-          (row.handicap_accessible || "").toLowerCase() === "yes" ||
-          (row.accessibility || "").toLowerCase() === "yes",
+          /^(yes|fully)/i.test(row.handicap_accessible || "") ||
+          /^(yes|fully)/i.test(row.accessibility || ""),
         unisex: false,
         fee: false, // NYC public restrooms are free
         opening_hours: row.hours_of_operation || row.hours || null,
@@ -69,4 +74,5 @@ export async function fetchNYC(lat, lng) {
       };
     })
     .filter(Boolean);
+  return nearestTo(lat, lng, parsed, KEEP);
 }

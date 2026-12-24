@@ -19,6 +19,16 @@ export function distanceMeters(lat1, lng1, lat2, lng2) {
   return R * c;
 }
 
+/** The `n` items closest to (lat, lng). Items carry latitude/longitude. */
+export function nearestTo(lat, lng, items, n) {
+  if (items.length <= n) return items;
+  return items
+    .map((item) => ({ item, d: distanceMeters(lat, lng, item.latitude, item.longitude) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, n)
+    .map(({ item }) => item);
+}
+
 /**
  * Auto-detect imperial vs metric from the user's locale. US, Liberia,
  * and Myanmar use imperial (~feet/miles); everyone else uses metric.
