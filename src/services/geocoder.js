@@ -82,6 +82,8 @@ export async function reverseGeocode(lat, lng) {
     const result = {
       displayName: data.display_name,
       city: data.address?.city || data.address?.town || data.address?.village,
+      state: data.address?.state,
+      countryCode: data.address?.country_code?.toUpperCase(),
       neighborhood: data.address?.neighbourhood || data.address?.suburb,
     };
     memCache.set(key, result);

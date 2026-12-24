@@ -458,6 +458,9 @@ a { color: inherit; }
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
+/* Focus lands on the dialog itself when it opens; it isn't a control */
+[role="dialog"]:focus { outline: none; }
+
 .modal {
   position: fixed;
   bottom: 0;
@@ -567,7 +570,7 @@ a { color: inherit; }
   text-align: center;
   padding: 14px 20px;
   margin-top: 20px;
-  background: var(--primary);
+  background: var(--primary-dark);
   color: white;
   text-decoration: none;
   border-radius: var(--radius);
@@ -730,7 +733,7 @@ a { color: inherit; }
   flex-direction: column;
   gap: 10px;
 }
-.review-form label {
+.star-field {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -997,7 +1000,8 @@ body {
   flex-direction: column;
   gap: 5px;
 }
-.add-form-field label {
+.add-form-field > label,
+.add-form-label {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
@@ -1049,7 +1053,7 @@ body {
 .add-form-submit {
   flex: 1;
   padding: 12px;
-  background: var(--primary);
+  background: var(--primary-dark);
   color: white;
   border-radius: 10px;
   font-weight: 600;
@@ -2493,6 +2497,13 @@ body {
   border-color: var(--border);
   color: var(--text);
 }
+
+/* WCAG AA contrast on the dark surface */
+[data-theme="midnight"] .cta-button,
+[data-theme="midnight"] .add-form-submit { background: #4f46e5; }
+[data-theme="midnight"] .secondary-link,
+[data-theme="midnight"] .add-form-share-toggle strong { color: var(--primary); }
+[data-theme="midnight"] .add-form-check { background: var(--bg-muted); }
 
 [data-theme="midnight"] .mini-map { background: var(--bg-muted); }
 

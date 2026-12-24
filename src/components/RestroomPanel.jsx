@@ -5,9 +5,10 @@ import { isOpenNow, formatHours } from "../utils/hours";
 import { isFavorite, toggleFavorite } from "../services/favorites";
 import { tryUnlock } from "../services/achievements";
 import { reportClean, getCleaningLog, formatRelative, getBountyStatus } from "../services/cleaningLog";
-import { uploadPhoto, getPhotos, migrateLegacyPhotos } from "../services/photos";
+import { uploadPhoto, getPhotos } from "../services/photos";
 import { reportCondition, getBathroomState, REPORT_TYPES } from "../services/conditionReports";
 import { trackEvent } from "../utils/analytics";
+import useDialog from "../hooks/useDialog";
 import Reviews from "./Reviews";
 
 /**
@@ -15,35 +16,28 @@ import Reviews from "./Reviews";
  * Slides up from the bottom on mobile, centered card on desktop.
  *
  * Props:
- *   restroom  – restroom object (or null)
+ *   restroom  – restroom object. Mount with key={restroom.id}: per-restroom
+ *               state is read once, on mount.
  *   onClose   – close callback
  */
 export default function RestroomPanel({ restroom, visitRecord, onClose, onAchievement }) {
-  const [favorited, setFavorited] = useState(() =>
-    restroom ? isFavorite(restroom.id) : false
-  );
-  const [cleaning, setCleaning] = useState(() =>
-    restroom ? getCleaningLog(restroom.id) : null
-  );
+  const dialogRef = useDialog(onClose);
+  const [favorited, setFavorited] = useState(() => isFavorite(restroom.id));
+  const [cleaning, setCleaning] = useState(() => getCleaningLog(restroom.id));
   const [photos, setPhotos] = useState([]);
   const [uploadError, setUploadError] = useState(null);
-  const [bathState, setBathState] = useState(() =>
-    restroom ? getBathroomState(restroom.id) : null
-  );
+  const [bathState, setBathState] = useState(() => getBathroomState(restroom.id));
   const [reportToast, setReportToast] = useState(null);
   const fileRef = useRef(null);
 
+  // photos are async (IndexedDB, which can be blocked in private windows)
   useEffect(() => {
-    if (restroom) {
-      setCleaning(getCleaningLog(restroom.id));
-      setFavorited(isFavorite(restroom.id));
-      setBathState(getBathroomState(restroom.id));
-      // photos are async (IndexedDB)
-      let cancelled = false;
-      getPhotos(restroom.id).then((p) => { if (!cancelled) setPhotos(p); });
-      return () => { cancelled = true; };
-    }
-  }, [restroom]);
+    let cancelled = false;
+    getPhotos(restroom.id)
+      .then((p) => { if (!cancelled) setPhotos(p); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [restroom.id]);
 
   const onReport = (type) => {
     const result = reportCondition(restroom.id, type);
@@ -58,8 +52,6 @@ export default function RestroomPanel({ restroom, visitRecord, onClose, onAchiev
     setTimeout(() => setReportToast(null), 3000);
     trackEvent("condition_reported", { id: String(restroom.id), type, points: result.awarded });
   };
-
-  if (!restroom) return null;
 
   const onClean = () => {
     const updated = reportClean(restroom.id);
@@ -114,7 +106,7 @@ export default function RestroomPanel({ restroom, visitRecord, onClose, onAchiev
       {/* Dark backdrop — tap to close */}
       <div className="modal-backdrop" onClick={onClose} />
 
-      <div className="modal" role="dialog" aria-modal="true">
+      <div ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby="panel-title">
         {/* Grip handle for drag feel */}
         <div className="modal-grip" />
 
@@ -132,7 +124,7 @@ export default function RestroomPanel({ restroom, visitRecord, onClose, onAchiev
           {favorited ? "★" : "☆"}
         </button>
 
-        <h2 className="modal-title">{restroom.name || "Unnamed Restroom"}</h2>
+        <h2 id="panel-title" className="modal-title">{restroom.name || "Unnamed Restroom"}</h2>
 
         <div className="modal-meta">
           {restroom.distance != null && (
@@ -220,7 +212,7 @@ export default function RestroomPanel({ restroom, visitRecord, onClose, onAchiev
                   rel="noopener noreferrer"
                   className="photo-thumb"
                 >
-                  <img src={p.dataUrl} alt="" loading="lazy" />
+                  <img src={p.dataUrl} alt={`Photo added ${new Date(p.uploadedAt).toLocaleDateString()}`} loading="lazy" />
                 </a>
               ))}
             </div>
@@ -269,7 +261,7 @@ export default function RestroomPanel({ restroom, visitRecord, onClose, onAchiev
               ))}
             </div>
           )}
-          {reportToast && <div className="condition-toast">{reportToast}</div>}
+          {reportToast && <div className="condition-toast" role="status">{reportToast}</div>}
         </section>
 
         {/* Cleaning log + bounty */}

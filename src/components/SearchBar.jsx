@@ -25,23 +25,36 @@ export default function SearchBar({ onPick, onClear }) {
   const debounceRef = useRef(null);
   const containerRef = useRef(null);
 
-  // Debounce search → 1 request per second feels live but respects
-  // Nominatim's fair-use rate limit
-  useEffect(() => {
+  const requestRef = useRef(0); // only the latest search may update the list
+
+  // Drop any pending or in-flight search
+  const cancelSearch = () => {
     clearTimeout(debounceRef.current);
-    if (query.trim().length < 3) {
+    requestRef.current += 1;
+    setLoading(false);
+  };
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
+
+  // Search from typing only (not from an effect on `query`), so filling the box
+  // with the picked result doesn't search again and re-open the list.
+  const onType = (text) => {
+    setQuery(text);
+    cancelSearch();
+    if (text.trim().length < 3) {
       setResults([]);
+      setOpen(false);
       return;
     }
+    const request = requestRef.current;
     setLoading(true);
     debounceRef.current = setTimeout(async () => {
-      const found = await geocodeSearch(query);
+      const found = await geocodeSearch(text);
+      if (request !== requestRef.current) return;
       setResults(found);
       setLoading(false);
-      setOpen(found.length > 0);
+      setOpen(true);
     }, 350);
-    return () => clearTimeout(debounceRef.current);
-  }, [query]);
+  };
 
   // Click outside → close
   useEffect(() => {
@@ -55,6 +68,7 @@ export default function SearchBar({ onPick, onClear }) {
   }, []);
 
   const select = (r) => {
+    cancelSearch();
     setQuery(r.displayName.split(",").slice(0, 2).join(","));
     setOpen(false);
     trackEvent("place_searched", { query, resultType: r.type });
@@ -62,6 +76,7 @@ export default function SearchBar({ onPick, onClear }) {
   };
 
   const clear = () => {
+    cancelSearch();
     setQuery("");
     setResults([]);
     setOpen(false);
@@ -76,7 +91,8 @@ export default function SearchBar({ onPick, onClear }) {
           className="searchbar-input"
           placeholder="Search anywhere — address, landmark, city…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => onType(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
           onFocus={() => results.length > 0 && setOpen(true)}
           autoComplete="off"
           aria-label="Search any place"
@@ -87,7 +103,7 @@ export default function SearchBar({ onPick, onClear }) {
       </div>
 
       {open && (
-        <ul className="searchbar-results" role="listbox">
+        <ul className="searchbar-results" aria-label="Search results">
           {loading && <li className="searchbar-loading">Searching…</li>}
           {!loading && results.length === 0 && query.length >= 3 && (
             <li className="searchbar-empty">No matches.</li>
@@ -97,7 +113,6 @@ export default function SearchBar({ onPick, onClear }) {
               <button
                 className="searchbar-result"
                 onClick={() => select(r)}
-                role="option"
               >
                 <span className="searchbar-result-name">{r.displayName.split(",")[0]}</span>
                 <span className="searchbar-result-rest">

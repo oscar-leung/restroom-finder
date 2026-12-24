@@ -36,7 +36,7 @@ export async function contributeToRefuge(entry) {
       street: entry.street || "",
       city: entry.city || "",
       state: entry.state || "",
-      country: entry.country || "US",
+      country: entry.country || "",
       accessible: !!entry.accessible,
       unisex: !!entry.unisex,
       directions: entry.directions || entry.comment || "",

@@ -32,6 +32,7 @@ export default function VoiceButton({
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const recRef = useRef(null);
+  const handleCommandRef = useRef(null);
 
   const supported = !!SpeechRecognition;
 
@@ -46,7 +47,7 @@ export default function VoiceButton({
       const last = e.results[e.results.length - 1];
       const text = (last[0]?.transcript || "").toLowerCase().trim();
       setTranscript(text);
-      if (last.isFinal) handleCommand(text);
+      if (last.isFinal) handleCommandRef.current?.(text);
     };
     rec.onend = () => setListening(false);
     rec.onerror = () => setListening(false);
@@ -71,6 +72,10 @@ export default function VoiceButton({
       onRoulette?.();
     }
   };
+
+  // The recognizer is created once; always run the latest handlers so "find a
+  // bathroom" goes to the one on screen, not the one from the first render.
+  useEffect(() => { handleCommandRef.current = handleCommand; });
 
   const toggle = () => {
     if (!supported) return;

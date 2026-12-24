@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { fetchWalkingRoute } from "../services/routing";
+import useDialog from "../hooks/useDialog";
 
 /**
  * Build a custom Leaflet DivIcon from an SVG string.
@@ -93,6 +94,7 @@ function RecenterMap({ center, trigger }) {
  *   onSelect     – callback(restroom) when pin clicked
  *   selectedId   – id of currently selected restroom
  *   recenterKey  – change this number to force a recenter (e.g. "Near me" btn)
+ *   onClose      – close the fullscreen overlay
  */
 export default function MapView({
   position,
@@ -101,16 +103,18 @@ export default function MapView({
   onSelect,
   selectedId,
   recenterKey,
+  onClose,
 }) {
+  const dialogRef = useDialog(onClose);
   const center = [position.latitude, position.longitude];
   const hasVisits = Object.keys(visits).length > 0;
 
   // Real walking-route polyline via OSRM. Falls back to straight line
   // if OSRM fails or returns nothing.
-  const [routeCoords, setRouteCoords] = useState(null);
+  const [route, setRoute] = useState({ id: null, coords: null });
+  const routeCoords = route.id === selectedId ? route.coords : null;
   useEffect(() => {
     let cancelled = false;
-    setRouteCoords(null);
     const sel = restrooms.find((r) => r.id === selectedId);
     if (!sel) return;
     fetchWalkingRoute(
@@ -118,13 +122,16 @@ export default function MapView({
       { lat: sel.latitude, lng: sel.longitude }
     ).then((res) => {
       if (cancelled || !res) return;
-      setRouteCoords(res.coordinates);
+      setRoute({ id: selectedId, coords: res.coordinates });
     });
     return () => { cancelled = true; };
   }, [selectedId, position.latitude, position.longitude]);
 
   return (
-    <>
+    <div ref={dialogRef} tabIndex={-1} className="map-overlay" role="dialog" aria-modal="true" aria-label="Map of nearby bathrooms">
+      <button className="map-overlay-close" onClick={onClose} aria-label="Close map">
+        ×
+      </button>
       <MapContainer
         center={center}
         zoom={15}
@@ -139,7 +146,7 @@ export default function MapView({
         <RecenterMap center={center} trigger={recenterKey} />
 
         {/* User's live location */}
-        <Marker position={center} icon={userDotIcon}>
+        <Marker position={center} icon={userDotIcon} title="You are here">
           <Popup>You are here</Popup>
         </Marker>
 
@@ -190,6 +197,7 @@ export default function MapView({
             <Marker
               key={r.id}
               position={[r.latitude, r.longitude]}
+              title={r.name || "Unnamed restroom"}
               icon={restroomPin({
                 selected: r.id === selectedId,
                 accessible: r.accessible,
@@ -224,6 +232,6 @@ export default function MapView({
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }

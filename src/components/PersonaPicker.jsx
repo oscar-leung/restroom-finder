@@ -1,4 +1,5 @@
 import { trackEvent } from "../utils/analytics";
+import useDialog from "../hooks/useDialog";
 
 /**
  * PersonaPicker — single-question first-visit modal that personalizes
@@ -18,9 +19,10 @@ export default function PersonaPicker({ onPick }) {
     trackEvent("persona_picked", { persona });
     onPick(persona);
   };
+  const dialogRef = useDialog(() => choose("default")); // Escape = skip
 
   return (
-    <div className="persona-backdrop" role="dialog" aria-modal="true" aria-labelledby="persona-title">
+    <div ref={dialogRef} tabIndex={-1} className="persona-backdrop" role="dialog" aria-modal="true" aria-labelledby="persona-title">
       <div className="persona-modal">
         <h2 id="persona-title" className="persona-title">
           Welcome to <span className="persona-brand">Gotta Go</span>

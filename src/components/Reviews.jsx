@@ -52,16 +52,11 @@ export default function Reviews({ restroomId }) {
 
       {adding && (
         <form className="review-form" onSubmit={submit}>
-          <label>
-            Overall
-            <StarInput value={rating} onChange={setRating} />
-          </label>
-          <label>
-            Cleanliness
-            <StarInput value={cleanliness} onChange={setCleanliness} />
-          </label>
+          <StarInput label="Overall" value={rating} onChange={setRating} />
+          <StarInput label="Cleanliness" value={cleanliness} onChange={setCleanliness} />
           <textarea
             className="review-comment"
+            aria-label="Review comment (optional)"
             placeholder="Anything useful for the next person? (optional)"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
@@ -99,9 +94,12 @@ export default function Reviews({ restroomId }) {
   );
 }
 
-function StarInput({ value, onChange }) {
+// Not a <label>: clicking a label presses its first button, i.e. sets 1 star.
+function StarInput({ label, value, onChange }) {
   return (
-    <div className="star-input">
+    <div className="star-field" role="group" aria-label={`${label} rating`}>
+      <span>{label}</span>
+      <div className="star-input">
       {[1, 2, 3, 4, 5].map((n) => (
         <button
           type="button"
@@ -109,10 +107,12 @@ function StarInput({ value, onChange }) {
           className={`star ${n <= value ? "star-filled" : ""}`}
           onClick={() => onChange(n)}
           aria-label={`${n} star${n > 1 ? "s" : ""}`}
+          aria-pressed={n === value}
         >
           ★
         </button>
       ))}
+      </div>
     </div>
   );
 }

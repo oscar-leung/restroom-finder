@@ -3,6 +3,7 @@ import { addUserBathroom, refugeSubmitUrl } from "../services/userBathrooms";
 import { contributeToRefuge } from "../services/refugeContribute";
 import { reverseGeocode } from "../services/geocoder";
 import { trackEvent } from "../utils/analytics";
+import useDialog from "../hooks/useDialog";
 
 /**
  * AddBathroomModal — "I'm at a bathroom right now, add it to the map".
@@ -17,6 +18,7 @@ import { trackEvent } from "../utils/analytics";
  *   onAdded   – called with the newly-created entry so App can update its list
  */
 export default function AddBathroomModal({ position, onClose, onAdded }) {
+  const dialogRef = useDialog(onClose);
   const [name, setName] = useState("");
   const [accessible, setAccessible] = useState(false);
   const [unisex, setUnisex] = useState(false);
@@ -48,7 +50,7 @@ export default function AddBathroomModal({ position, onClose, onAdded }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!position) return;
+    if (!position || !name.trim()) return;
 
     // 1. Save locally — instant feedback for the user
     const entry = addUserBathroom({
@@ -68,7 +70,10 @@ export default function AddBathroomModal({ position, onClose, onAdded }) {
     if (shareUpstream) {
       setUpstreamStatus("pending");
       const result = await contributeToRefuge({
-        name,
+        name: name.trim(),
+        city: nearby?.city,
+        state: nearby?.state,
+        country: nearby?.countryCode,
         latitude: position.latitude,
         longitude: position.longitude,
         accessible,
@@ -89,14 +94,14 @@ export default function AddBathroomModal({ position, onClose, onAdded }) {
   return (
     <>
       <div className="modal-backdrop" onClick={onClose} />
-      <div className="modal" role="dialog" aria-modal="true">
+      <div ref={dialogRef} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
         <div className="modal-grip" />
 
         <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
 
         {!submitted ? (
           <>
-            <h2 className="modal-title">Add a bathroom here</h2>
+            <h2 id="add-title" className="modal-title">Add a bathroom here</h2>
             <p className="modal-address">
               📍 Using your current location ({position?.latitude.toFixed(5)},{" "}
               {position?.longitude.toFixed(5)})
@@ -128,13 +133,13 @@ export default function AddBathroomModal({ position, onClose, onAdded }) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
-                  autoFocus
+                  data-autofocus
                   maxLength={120}
                 />
               </div>
 
-              <div className="add-form-field">
-                <label>Tags</label>
+              <div className="add-form-field" role="group" aria-labelledby="add-tags">
+                <span id="add-tags" className="add-form-label">Tags</span>
                 <div className="add-form-checks">
                   <label className="add-form-check">
                     <input
@@ -189,7 +194,7 @@ export default function AddBathroomModal({ position, onClose, onAdded }) {
           </>
         ) : (
           <>
-            <h2 className="modal-title">✓ Saved</h2>
+            <h2 id="add-title" className="modal-title">✓ Saved</h2>
             <p className="modal-address">
               "{submitted.name}" is now in your list, sorted by distance.
             </p>

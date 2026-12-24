@@ -437,10 +437,10 @@ function App() {
             className={`theme-toggle ${comfort ? "comfort-on" : ""}`}
             onClick={onToggleComfort}
             title={comfort ? "Comfort mode on (tap to turn off)" : "Comfort mode: bigger text, slower pace"}
-            aria-label="Toggle comfort mode"
+            aria-label={`${comfort ? "A−" : "A+"} comfort mode`}
             aria-pressed={comfort}
           >
-            <span style={{ fontSize: "13px", fontWeight: 700 }}>{comfort ? "A−" : "A+"}</span>
+            <span aria-hidden="true" style={{ fontSize: "13px", fontWeight: 700 }}>{comfort ? "A−" : "A+"}</span>
           </button>
           <button
             className="theme-toggle"
@@ -640,44 +640,42 @@ function App() {
             setMapOpen(true);
             trackEvent("map_opened", { restroom_count: sorted.length, source: "pill" });
           }}
-          aria-label={`Show map (${sorted.length} bathrooms)`}
+          title={`${sorted.length} bathrooms on the map`}
         >
-          <span className="map-pill-icon">🗺️</span>
-          <span className="map-pill-label">Map</span>
+          <span className="map-pill-icon" aria-hidden="true">🗺️</span>
+          <span className="map-pill-label">Map</span>{" "}
           <span className="map-pill-count">{sorted.length}</span>
         </button>
       )}
 
       {/* Fullscreen map overlay */}
       {mapOpen && (
-        <div className="map-overlay">
-          <button
-            className="map-overlay-close"
-            onClick={() => setMapOpen(false)}
-            aria-label="Close map"
-          >
-            ×
-          </button>
-          <MapView
-            position={position}
-            restrooms={sorted}
-            visits={visits}
-            onSelect={(r) => {
-              handlePromote(r);
-              setMapOpen(false);
-            }}
-            selectedId={hero?.id}
-            recenterKey={0}
-          />
-        </div>
+        <MapView
+          position={position}
+          restrooms={sorted}
+          visits={visits}
+          onSelect={(r) => {
+            handlePromote(r);
+            setMapOpen(false);
+          }}
+          selectedId={hero?.id}
+          recenterKey={0}
+          onClose={() => setMapOpen(false)}
+        />
       )}
 
-      <RestroomPanel
-        restroom={detailsOpen}
-        visitRecord={detailsOpen ? visits[detailsOpen.id] : null}
-        onClose={() => setDetailsOpen(null)}
-        onAchievement={(a) => setAchievement(a)}
-      />
+      {detailsOpen && (
+        <RestroomPanel
+          key={detailsOpen.id}
+          restroom={detailsOpen}
+          visitRecord={visits[detailsOpen.id]}
+          onClose={() => {
+            setDetailsOpen(null);
+            setPoints(getPoints()); // condition reports may have earned some
+          }}
+          onAchievement={(a) => setAchievement(a)}
+        />
+      )}
 
       <AchievementToast
         achievement={gamificationOn ? achievement : null}

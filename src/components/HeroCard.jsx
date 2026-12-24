@@ -60,6 +60,8 @@ export default function HeroCard({
     const handler = (e) => {
       // Don't hijack arrows while typing in inputs/textareas
       if (e.target.matches("input, textarea, select")) return;
+      // ...or while a dialog / the map is open on top
+      if (document.querySelector('[role="dialog"]')) return;
       if (e.key === "ArrowLeft") onPrev?.();
       else if (e.key === "ArrowRight") onNext?.();
     };
