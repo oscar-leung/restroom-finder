@@ -33,7 +33,7 @@ import { tryUnlock } from "./services/achievements";
 import { touchStreak, getStreak } from "./services/streak";
 import { getTheme, applyTheme, toggleTheme } from "./services/theme";
 import { getComfort, setComfort, toggleComfort } from "./services/comfort";
-import { getPoints } from "./services/conditionReports";
+import { getPoints, awardPoints } from "./services/conditionReports";
 import { isOpenNow, onHoursReady } from "./utils/hours";
 import { trackEvent } from "./utils/analytics";
 import "./index.css";
@@ -216,6 +216,7 @@ function App() {
       // Private (single-occupant) chip: only show entries we KNOW are private.
       .filter((r) => !filters.singleOccupant || r.single_occupant === true)
       .sort((a, b) => a.distance - b.distance);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isOpenNow() depends on it
   }, [nearby, filters, hoursReady]);
 
   // Clamp heroIndex if the list shrunk
@@ -301,6 +302,7 @@ function App() {
     // Celebration popup — only when the streak advanced (avoids spam
     // when a user re-taps GO multiple times within seconds)
     if (streakResult.advanced || streakResult.reset) {
+      setPoints(awardPoints(pointsForGO, "go"));
       setCelebration({
         bathroomName: restroom.name,
         pointsEarned: pointsForGO,
@@ -628,6 +630,14 @@ function App() {
             rel="noopener noreferrer"
           >
             Refuge Restrooms
+          </a>{" "}
+          and ©{" "}
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            OpenStreetMap contributors
           </a>
         </p>
       </main>
@@ -682,19 +692,20 @@ function App() {
         onDismiss={() => setAchievement(null)}
       />
 
-      <CelebrationOverlay
-        isOpen={!!celebration}
-        bathroomName={celebration?.bathroomName}
-        pointsEarned={celebration?.pointsEarned}
-        streakCount={celebration?.streakCount}
-        onDone={() => setCelebration(null)}
-      />
+      {celebration && (
+        <CelebrationOverlay
+          bathroomName={celebration.bathroomName}
+          pointsEarned={celebration.pointsEarned}
+          streakCount={celebration.streakCount}
+          onDone={() => setCelebration(null)}
+        />
+      )}
 
       {addOpen && (
         <AddBathroomModal
           position={geoPosition}
           onClose={() => setAddOpen(false)}
-          onAdded={(entry) => {
+          onAdded={() => {
             const updated = getUserBathrooms();
             setUserBathrooms(updated);
             setHeroIndex(0);

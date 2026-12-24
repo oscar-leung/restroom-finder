@@ -49,6 +49,16 @@ function getVisitorId() {
   } catch { return "anon"; }
 }
 
+/** Add points to the user's balance. Returns the updated balance. */
+export function awardPoints(amount, type) {
+  const pts = readPoints();
+  pts.total += amount;
+  pts.lifetime += amount;
+  pts.byType = { ...pts.byType, [type]: (pts.byType?.[type] || 0) + 1 };
+  writePoints(pts);
+  return pts;
+}
+
 /**
  * File a condition report. Returns the awarded points + new state.
  * Rate-limit: at most one report per type per bathroom per 30 min.
@@ -73,13 +83,8 @@ export function reportCondition(bathroomId, type) {
   all[bathroomId] = [report, ...list].slice(0, 50); // cap history
   writeConditions(all);
 
-  // Award points
-  const pts = readPoints();
   const award = REPORT_TYPES[type].points;
-  pts.total += award;
-  pts.lifetime += award;
-  pts.byType[type] = (pts.byType[type] || 0) + 1;
-  writePoints(pts);
+  const pts = awardPoints(award, type);
 
   return { awarded: award, total: pts.total, type, report };
 }

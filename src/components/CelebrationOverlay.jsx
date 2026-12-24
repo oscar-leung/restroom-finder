@@ -11,14 +11,12 @@ import { useEffect, useState } from "react";
  * Auto-dismisses after 2 seconds. Tappable to dismiss earlier.
  *
  * Props:
- *   isOpen      – render trigger
  *   pointsEarned  – number to celebrate
  *   streakCount   – current streak (after this GO)
  *   bathroomName  – the place they're heading to
  *   onDone        – fired when overlay finishes
  */
 export default function CelebrationOverlay({
-  isOpen,
   pointsEarned = 0,
   streakCount = 0,
   bathroomName,
@@ -27,14 +25,10 @@ export default function CelebrationOverlay({
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setExiting(false);
     const t1 = setTimeout(() => setExiting(true), 1700);
     const t2 = setTimeout(() => onDone?.(), 2100);
     return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [isOpen, onDone]);
-
-  if (!isOpen) return null;
+  }, [onDone]);
 
   return (
     <div

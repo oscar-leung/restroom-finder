@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 
 /**
  * useUsagePatterns — privacy-first usage tracking, localStorage only.
@@ -63,7 +63,10 @@ function computeTopHours(log, topN = 3) {
  */
 function isNearTypicalTime(topHours, now = new Date()) {
   const current = now.getHours();
-  return topHours.some(({ hour }) => Math.abs(current - hour) <= 1);
+  return topHours.some(({ hour }) => {
+    const gap = Math.abs(current - hour);
+    return Math.min(gap, 24 - gap) <= 1; // 11pm and midnight are neighbours
+  });
 }
 
 function formatHour(h) {
@@ -74,12 +77,7 @@ function formatHour(h) {
 }
 
 export default function useUsagePatterns() {
-  const [log, setLog] = useState([]);
-
-  // Hydrate from localStorage on mount
-  useEffect(() => {
-    setLog(readLog());
-  }, []);
+  const [log, setLog] = useState(() => readLog());
 
   const record = useCallback(() => {
     const updated = [...readLog(), new Date().toISOString()];
