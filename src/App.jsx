@@ -29,18 +29,29 @@ import AchievementToast from "./components/AchievementToast";
 import VoiceButton from "./components/VoiceButton";
 import { getUserBathrooms } from "./services/userBathrooms";
 import { recordVisit, getAllVisits } from "./services/visitTracker";
-import { getFavorites } from "./services/favorites";
 import { tryUnlock } from "./services/achievements";
 import { touchStreak, getStreak } from "./services/streak";
 import { getTheme, applyTheme, toggleTheme } from "./services/theme";
 import { getComfort, setComfort, toggleComfort } from "./services/comfort";
 import { getPoints } from "./services/conditionReports";
-import { isOpenNow } from "./utils/hours";
+import { isOpenNow, onHoursReady } from "./utils/hours";
 import { trackEvent } from "./utils/analytics";
 import "./index.css";
 
 // Fallback if geolocation denied (San Francisco)
 const DEFAULT_POSITION = { latitude: 37.7749, longitude: -122.4194 };
+
+// Anything further than this is not "nearby". Keeps the previous city's results
+// (and bathrooms you added back home) out of the list after a location change.
+const NEARBY_LIMIT_M = 100_000;
+
+const NO_FILTERS = {
+  accessible: false,
+  unisex: false,
+  free: false,
+  openNow: false,
+  singleOccupant: false,
+};
 
 function App() {
   // --- Location ---
@@ -48,6 +59,7 @@ function App() {
     position: geoPosition,
     error: geoError,
     loading: geoLoading,
+    attempt: geoAttempt,
     refresh: refreshLocation,
   } = useGeolocation();
 
@@ -62,10 +74,10 @@ function App() {
   const usingSearchedLocation = !!searchedLocation;
 
   // --- Restrooms ---
-  const [restrooms, setRestrooms] = useState([]);
+  // `key` says which request `data`/`error` belong to; see fetchKey below.
+  const [fetched, setFetched] = useState({ key: null, data: [], error: null });
+  const [retry, setRetry] = useState(0);
   const [userBathrooms, setUserBathrooms] = useState(() => getUserBathrooms());
-  const [apiError, setApiError] = useState(null);
-  const [apiLoading, setApiLoading] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
   // --- UI state ---
@@ -83,11 +95,7 @@ function App() {
 
   // Active filters — initialized from persona defaults
   const [filters, setFilters] = useState(() => ({
-    accessible: false,
-    unisex: false,
-    free: false,
-    openNow: false,
-    singleOccupant: false,
+    ...NO_FILTERS,
     ...getPersonaFilterDefaults(getPersona()),
   }));
   // Achievement toast queue (shows one at a time)
@@ -142,10 +150,10 @@ function App() {
   };
   // Points (visible badge in header)
   const [points, setPoints] = useState(() => getPoints());
-  // Refresh points when details modal closes (in case condition reports happened)
-  useEffect(() => {
-    if (!detailsOpen) setPoints(getPoints());
-  }, [detailsOpen]);
+  // Re-render once opening hours can be parsed, so badges and the open-now
+  // filter don't stay stuck on "unknown".
+  const [hoursReady, setHoursReady] = useState(false);
+  useEffect(() => onHoursReady(() => setHoursReady(true)), []);
   const onToggleTheme = () => {
     const next = toggleTheme();
     setTheme(next);
@@ -156,36 +164,45 @@ function App() {
   const { record: recordUsage, hint: usageHint, inTypicalWindow } =
     useUsagePatterns();
 
-  // Fetch when position resolves
+  // Fetch when position resolves, and again on refresh / retry
+  const lat = position?.latitude;
+  const lng = position?.longitude;
+  const fetchKey = position ? [lat, lng, geoAttempt, retry].join() : null;
+  const apiLoading = fetchKey !== null && fetched.key !== fetchKey;
+  const apiError = apiLoading ? null : fetched.error;
+  const restrooms = fetched.data;
   useEffect(() => {
-    if (!position) return;
-    setApiLoading(true);
-    setApiError(null);
-    fetchNearbyRestrooms(position.latitude, position.longitude)
+    if (fetchKey === null) return;
+    let stale = false; // a newer request owns the screen
+    fetchNearbyRestrooms(lat, lng)
       .then((data) => {
-        setRestrooms(data);
-        setApiLoading(false);
+        if (!stale) setFetched({ key: fetchKey, data, error: null });
       })
       .catch((err) => {
-        setApiError(err.message);
-        setApiLoading(false);
+        if (!stale) setFetched((f) => ({ key: fetchKey, data: f.data, error: err.message }));
       });
-  }, [position?.latitude, position?.longitude]);
+    return () => { stale = true; };
+  }, [fetchKey, lat, lng]);
 
-  // Merge API + user-added, attach distance, apply filters, sort by distance.
-  const sorted = useMemo(() => {
-    if (!position) return [];
-    const combined = [...restrooms, ...userBathrooms];
-    return combined
+  // Merge API + user-added, attach distance, drop anything not nearby.
+  const nearby = useMemo(() => {
+    if (lat == null || lng == null) return [];
+    return [...restrooms, ...userBathrooms]
       .map((r) => ({
         ...r,
         distance: distanceMeters(
-          position.latitude,
-          position.longitude,
+          lat,
+          lng,
           r.latitude,
           r.longitude
         ),
       }))
+      .filter((r) => r.distance <= NEARBY_LIMIT_M);
+  }, [restrooms, userBathrooms, lat, lng]);
+
+  // Apply filters, sort by distance. (hoursReady: re-evaluate once parsable)
+  const sorted = useMemo(() => {
+    return nearby
       .filter((r) => !filters.accessible || r.accessible)
       .filter((r) => !filters.unisex || r.unisex)
       // Free chip: hide entries we KNOW charge a fee. Unknown stays visible.
@@ -199,7 +216,7 @@ function App() {
       // Private (single-occupant) chip: only show entries we KNOW are private.
       .filter((r) => !filters.singleOccupant || r.single_occupant === true)
       .sort((a, b) => a.distance - b.distance);
-  }, [restrooms, userBathrooms, position, filters]);
+  }, [nearby, filters, hoursReady]);
 
   // Clamp heroIndex if the list shrunk
   const safeIndex = Math.min(heroIndex, Math.max(0, sorted.length - 1));
@@ -248,8 +265,11 @@ function App() {
     if (ach) setAchievement(ach);
   };
 
+  // "Near me" / refresh always means the device's location, so it also leaves
+  // any searched place.
   const handleRefresh = () => {
     setHeroIndex(0);
+    setSearchedLocation(null);
     refreshLocation();
   };
 
@@ -316,18 +336,6 @@ function App() {
     );
   }
 
-  if (apiError) {
-    return (
-      <div className="status-screen">
-        <h2>Couldn't load restrooms</h2>
-        <p>{apiError}</p>
-        <button className="cta-button" onClick={() => window.location.reload()}>
-          Try again
-        </button>
-      </div>
-    );
-  }
-
   if (apiLoading && sorted.length === 0) {
     return (
       <div className="status-screen status-screen-game">
@@ -336,13 +344,49 @@ function App() {
     );
   }
 
+  const backToMe = usingSearchedLocation && (
+    <button className="btn-secondary" onClick={handleRefresh}>
+      Back to my location
+    </button>
+  );
+
+  if (apiError && nearby.length === 0) {
+    return (
+      <div className="status-screen">
+        <h2>Couldn't load restrooms</h2>
+        <p>{apiError}</p>
+        <button className="cta-button" onClick={() => setRetry((n) => n + 1)}>
+          Try again
+        </button>
+        {backToMe}
+      </div>
+    );
+  }
+
+  // Filters hid everything. Persona defaults can do this on first launch, so
+  // there has to be a way out from here.
+  if (sorted.length === 0 && nearby.length > 0) {
+    return (
+      <div className="status-screen">
+        <h2>No restrooms match your filters</h2>
+        <p>
+          {nearby.length} nearby {nearby.length === 1 ? "is" : "are"} hidden by the filters below.
+        </p>
+        <FilterBar filters={filters} onChange={setFilters} onLocate={handleRefresh} />
+        <button className="cta-button" onClick={() => setFilters(NO_FILTERS)}>
+          Clear filters
+        </button>
+      </div>
+    );
+  }
+
   if (sorted.length === 0) {
     return (
       <div className="status-screen">
         <h2>No restrooms found nearby</h2>
-        <p>Try refreshing your location.</p>
+        <p>{usingSearchedLocation ? "Nothing listed around that place." : "Try refreshing your location."}</p>
         <button className="cta-button" onClick={handleRefresh}>
-          Refresh
+          {usingSearchedLocation ? "Back to my location" : "Refresh"}
         </button>
       </div>
     );
@@ -426,6 +470,12 @@ function App() {
       {!isOnline && (
         <div className="offline-banner">
           📡 Offline — showing your last cached bathrooms
+        </div>
+      )}
+
+      {isOnline && apiError && (
+        <div className="offline-banner" role="status">
+          Couldn't update the list — showing what we already have
         </div>
       )}
 
